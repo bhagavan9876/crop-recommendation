@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crop Recommendation System — Batch 28</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="noise-overlay"></div>
+
+<header class="topbar">
+  <div class="eyebrow">SOIL LAB REPORT &middot; BATCH 28</div>
+  <h1>Crop Recommendation<span class="dot">.</span></h1>
+  <p class="subtitle">A Decision Tree model trained on soil nutrients (N, P, K) and climate conditions (temperature, humidity, pH, rainfall) — set your readings below and get the crop suited to your field.</p>
+  <div class="stat-row">
+    <div class="stat"><span class="stat-num">{{ crop_count }}</span><span class="stat-label">crops modeled</span></div>
+    <div class="stat"><span class="stat-num">{{ accuracy }}%</span><span class="stat-label">test accuracy</span></div>
+    <div class="stat"><span class="stat-num">{{ feature_count }}</span><span class="stat-label">features used</span></div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- LEFT: controls -->
+  <section class="panel controls" aria-label="Soil test inputs">
+    <h2 class="panel-title">Soil nutrients (N&middot;P&middot;K)</h2>
+
+    {% for s in sliders if s.group == 'nutrient' %}
+    <div class="slider-block" data-key="{{ s.key }}">
+      <div class="slider-head">
+        <label for="{{ s.key }}">{{ s.label }} <span class="chem">{{ s.chem }}</span></label>
+        <span class="unit">{{ s.unit }}</span>
+      </div>
+      <input type="range" id="{{ s.key }}" min="{{ s.min }}" max="{{ s.max }}" value="{{ s.default }}" step="{{ s.step }}">
+      <input type="number" class="slider-readout {{ s.color }}" id="{{ s.key }}-val" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.default }}">
+    </div>
+    {% endfor %}
+
+    <h2 class="panel-title group-divider">Climate &amp; soil pH</h2>
+
+    {% for s in sliders if s.group == 'climate' %}
+    <div class="slider-block" data-key="{{ s.key }}">
+      <div class="slider-head">
+        <label for="{{ s.key }}">{{ s.label }} <span class="chem">{{ s.chem }}</span></label>
+        <span class="unit">{{ s.unit }}</span>
+      </div>
+      <input type="range" id="{{ s.key }}" min="{{ s.min }}" max="{{ s.max }}" value="{{ s.default }}" step="{{ s.step }}">
+      <input type="number" class="slider-readout {{ s.color }}" id="{{ s.key }}-val" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.default }}">
+    </div>
+    {% endfor %}
+
+    <button id="analyze-btn" class="analyze-btn">Analyze soil</button>
+    <p class="hint">Tip: drag a slider, or type an exact value in the box next to it.</p>
+  </section>
+
+  <!-- CENTER: signature soil core visualization -->
+  <section class="panel core-panel" aria-label="Soil core sample visualization">
+    <h2 class="panel-title">Soil core sample</h2>
+    <div class="core-wrap">
+      <div class="core-tube">
+        <div class="core-band core-n" id="band-N"><span class="band-label">N</span></div>
+        <div class="core-band core-p" id="band-P"><span class="band-label">P</span></div>
+        <div class="core-band core-k" id="band-K"><span class="band-label">K</span></div>
+      </div>
+      <div class="core-cap"></div>
+    </div>
+    <p class="core-caption">Band height reflects each nutrient's level relative to its typical agronomic range.</p>
+
+    <div class="climate-strip" aria-label="Current climate readings">
+      <div class="climate-chip"><span class="climate-label">Temp</span><span class="climate-value" id="chip-temperature">—</span></div>
+      <div class="climate-chip"><span class="climate-label">Humidity</span><span class="climate-value" id="chip-humidity">—</span></div>
+      <div class="climate-chip"><span class="climate-label">pH</span><span class="climate-value" id="chip-ph">—</span></div>
+      <div class="climate-chip"><span class="climate-label">Rainfall</span><span class="climate-value" id="chip-rainfall">—</span></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: results -->
+  <section class="panel results" aria-label="Recommendation results">
+    <h2 class="panel-title">Recommendation</h2>
+    <div id="result-empty" class="empty-state">
+      <p>No analysis yet. Adjust the sliders or press <strong>Analyze soil</strong> to get a recommendation.</p>
+    </div>
+
+    <div id="result-content" class="result-content hidden">
+      <div class="top-crop-card">
+        <div class="top-crop-name" id="top-crop-name">—</div>
+        <div class="confidence-bar-track">
+          <div class="confidence-bar-fill" id="top-confidence-fill"></div>
+        </div>
+        <div class="confidence-label" id="top-confidence-label">0% confidence</div>
+        <div class="crop-meta">
+          <div><span class="meta-label">Season</span><span id="top-season">—</span></div>
+          <div><span class="meta-label">Water need</span><span id="top-water">—</span></div>
+        </div>
+        <p class="crop-tip" id="top-tip"></p>
+      </div>
+
+      <div class="runners-up">
+        <h3>Also consider</h3>
+        <div class="runner" id="runner-1">
+          <span class="runner-name"></span>
+          <span class="runner-conf"></span>
+        </div>
+        <div class="runner" id="runner-2">
+          <span class="runner-name"></span>
+          <span class="runner-conf"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="result-error" class="error-state hidden"></div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <p>Built for Batch 28 &middot; Crop Recommendation System &middot; scikit-learn Decision Tree Classifier</p>
+</footer>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
